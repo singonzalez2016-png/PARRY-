@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CYBER PARRY 3D</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #05070d;
+      font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+      color: #ffffff;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)) 16px;
+      z-index: 10;
+    }
+
+    .top-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .top-meta {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+
+    .top-meta-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .boss-panel {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #boss-name {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      text-shadow: 0 0 12px rgba(244, 63, 94, 0.7);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 11px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #boss-hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #e11d48, #fb7185);
+      box-shadow: 0 0 12px rgba(225, 29, 72, 0.8);
+      transition: width 0.12s ease-out;
+    }
+
+    /* Barra de postura estilo Sekiro (crece desde el centro) */
+    .posture-track {
+      width: 78%;
+      height: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #boss-posture-fill {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, #f59e0b, #fef08a, #f59e0b);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.9);
+      transition: width 0.08s linear;
+    }
+
+    /* Centro: avisos y combo */
+    .center-feedback {
+      position: fixed;
+      top: 32%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      z-index: 12;
+      text-align: center;
+    }
+
+    #callout {
+      font-size: clamp(24px, 5vw, 42px);
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0;
+      transform: scale(0.7);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+      text-shadow: 0 0 20px currentColor;
+    }
+
+    #callout.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #combo-badge {
+      margin-top: 6px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: #38bdf8;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    #deathblow-prompt {
+      margin-top: 16px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(225, 29, 72, 0.9);
+      border: 2px solid #fecdd3;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      box-shadow: 0 0 25px rgba(225, 29, 72, 0.95);
+      display: none;
+      animation: pulseDeathblow 0.45s infinite alternate;
+    }
+
+    @keyframes pulseDeathblow {
+      from { transform: scale(0.95); }
+      to { transform: scale(1.08); }
+    }
+
+    /* Parte inferior: vida jugador + botones táctiles */
+    .bottom-area {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .player-stats {
+      width: 100%;
+      max-width: 380px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .player-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #cbd5e1;
+    }
+
+    #player-hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #06b6d4, #34d399);
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.75);
+      transition: width 0.12s ease-out;
+    }
+
+    .controls-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .action-btn {
+      pointer-events: auto;
+      flex: 1;
+      max-width: 230px;
+      height: 74px;
+      border-radius: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      transition: transform 0.06s ease, background 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .action-btn .btn-title {
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+    }
+
+    .action-btn .btn-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+
+    #btn-attack {
+      border-color: rgba(251, 113, 133, 0.45);
+    }
+
+    #btn-attack.active, #btn-attack:active {
+      transform: scale(0.95);
+      background: rgba(225, 29, 72, 0.45);
+      border-color: #fb7185;
+      box-shadow: 0 0 22px rgba(225, 29, 72, 0.6);
+    }
+
+    #btn-attack.deathblow-ready {
+      border-color: #fde047;
+      background: rgba(225, 29, 72, 0.72);
+      box-shadow: 0 0 28px rgba(250, 204, 21, 0.85);
+    }
+
+    #btn-parry {
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+
+    #btn-parry.active, #btn-parry:active {
+      transform: scale(0.95);
+      background: rgba(14, 165, 233, 0.48);
+      border-color: #38bdf8;
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.75);
+    }
+
+    /* Flash de pantalla al recibir daño o parry */
+    #screen-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 8;
+      transition: opacity 0.12s ease-out;
+    }
+
+    /* Pantallas de Inicio y Game Over */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.84) 0%, rgba(3, 7, 18, 0.96) 100%);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .overlay-screen.hidden {
+      display: none;
+    }
+
+    .logo-title {
+      font-size: clamp(32px, 7vw, 60px);
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      margin: 0;
+      background: linear-gradient(135deg, #38bdf8 0%, #f8fafc 48%, #fb7185 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.4));
+    }
+
+    .subtitle {
+      margin: 10px 0 22px;
+      max-width: 460px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    .guide-box {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 16px;
+      padding: 14px 18px;
+      max-width: 440px;
+      width: 100%;
+      margin-bottom: 24px;
+      font-size: 13px;
+      line-height: 1.55;
+      text-align: left;
+      color: #e2e8f0;
+    }
+
+    .guide-box strong {
+      color: #38bdf8;
+    }
+
+    .guide-box .warn {
+      color: #fbbf24;
+      font-weight: 700;
+    }
+
+    .primary-btn {
+      pointer-events: auto;
+      padding: 16px 42px;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #030712;
+      background: linear-gradient(135deg, #38bdf8, #34d399);
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.55);
+      transition: transform 0.12s ease;
+    }
+
+    .primary-btn:active {
+      transform: scale(0.95);
+    }
+
+    .stats-summary {
+      margin: 14px 0 22px;
+      font-size: 15px;
+      color: #cbd5e1;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 520px) {
+      .action-btn {
+        height: 68px;
+      }
+      .action-btn .btn-sub {
+        font-size: 10px;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="screen-flash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="top-bar">
+      <div class="top-meta">
+        <span id="wave-label">OLEADA 1</span>
+        <div class="top-meta-right">
+          <span id="score-label">PARRIES: 0</span>
+          <button id="mute-btn" class="icon-btn" type="button">🔊 AUDIO</button>
+        </div>
+      </div>
+
+      <div class="boss-panel">
+        <div id="boss-name">CENTINELA MK-I</div>
+        <div class="bar-track"><div id="boss-hp-fill"></div></div>
+        <div class="posture-track"><div id="boss-posture-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="center-feedback">
+      <div id="callout">PARRY PERFECTO!</div>
+      <div id="combo-badge">RACHA x0</div>
+      <div id="deathblow-prompt">⚡ REMATE LISTO ⚡</div>
+    </div>
+
+    <div class="bottom-area">
+      <div class="player-stats">
+        <div class="player-label">
+          <span>INTEGRIDAD (TÚ)</span>
+          <span id="player-hp-text">100 / 100</span>
+        </div>
+        <div class="bar-track"><div id="player-hp-fill"></div></div>
+      </div>
+
+      <div class="controls-row">
+        <button id="btn-attack" class="action-btn" type="button">
+          <span class="btn-title">⚔️ ATACAR</span>
+          <span class="btn-sub">PC: Click Izq / J</span>
+        </button>
+        <button id="btn-parry" class="action-btn" type="button">
+          <span class="btn-title">🛡️ PARRY</span>
+          <span class="btn-sub">PC: Espacio / Click Der</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla de inicio -->
+  <div id="start-screen" class="overlay-screen">
+    <h1 class="logo-title">CYBER PARRY 3D</h1>
+    <p class="subtitle">Lee la espada enemiga, desvía en el instante exacto y rompe su postura para ejecutar un remate letal.</p>
+    <div class="guide-box">
+      • <strong>PARRY PERFECTO:</strong> Pulsa <strong>PARRY</strong> justo cuando brille el destello dorado/rojo antes del impacto. Llena su barra amarilla de postura y refleja ondas de energía.<br>
+      • <span class="warn">BLOQUEO:</span> Si mantienes pulsado demasiado pronto solo bloqueas y recibes daño leve.<br>
+      • <strong>REMATE:</strong> Cuando la barra amarilla llegue al 100%, pulsa <strong>ATACAR</strong> para un golpe crítico masivo.<br>
+      • <strong>MÓVIL:</strong> Usa los botones táctiles inferiores.<br>
+      • <strong>PC:</strong> <code>Espacio</code> / <code>Click Derecho</code> = Parry · <code>Click Izquierdo</code> / <code>J</code> = Atacar.
+    </div>
+    <button id="start-btn" class="primary-btn" type="button">COMENZAR DUELO</button>
+  </div>
+
+  <!-- Pantalla Game Over -->
+  <div id="gameover-screen" class="overlay-screen hidden">
+    <h1 class="logo-title" style="background: linear-gradient(135deg, #fb7185, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">DERROTADO</h1>
+    <div id="gameover-stats" class="stats-summary"></div>
+    <button id="restart-btn" class="primary-btn" type="button">REINTENTAR</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================
+    // 1. SINTETIZADOR DE AUDIO WEB (Sin archivos externos)
+    // =========================================================
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playParryPerfect(combo = 1) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const pitchBoost = Math.min(combo * 35, 320);
+
+        // Choque metálico agudo (dos osciladores inarmónicos)
+        [1350 + pitchBoost, 2180 + pitchBoost * 1.2].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = idx === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.65, now + 0.28);
+
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.31);
+        });
+
+        // Sub-impacto contundente
+        const sub = this.ctx.createOscillator();
+        const subGain = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(160, now);
+        sub.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+        subGain.gain.setValueAtTime(0.35, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        sub.connect(subGain);
+        subGain.connect(this.ctx.destination);
+        sub.start(now);
+        sub.stop(now + 0.16);
+      }
+
+      playBlock() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.1);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      }
+
+      playGlint() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1650, now);
+        osc.frequency.exponentialRampToValueAtTime(2400, now + 0.09);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      }
+
+      playSlash(heavy = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const duration = heavy ? 0.24 : 0.13;
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(heavy ? 700 : 1200, now);
+        filter.frequency.exponentialRampToValueAtTime(heavy ? 220 : 380, now + duration);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(heavy ? 0.32 : 0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      playHitPlayer() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+
+      playDeathblow() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.playSlash(true);
+
+        const sub = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(190, now);
+        sub.frequency.exponentialRampToValueAtTime(30, now + 0.45);
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        sub.connect(gain);
+        gain.connect(this.ctx.destination);
+        sub.start(now);
+        sub.stop(now + 0.5);
+      }
+    }
+
+    const sfx = new SoundFX();
+
+    // =========================================================
+    // 2. CONFIGURACIÓN DE ESCENA 3D (THREE.JS)
+    // =========================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050814);
+    scene.fog = new THREE.FogExp2(0x050814, 0.055);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    const baseCamPos = new THREE.Vector3(0, 1.85, 4.4);
+    camera.position.copy(baseCamPos);
+    camera.lookAt(0, 1.4, -0.6);
+
+    function updateCameraAspect() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      // En vertical (teléfono), ampliamos FOV para ver bien espada y jefe
+      camera.fov = w < h ? 70 : 56;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', updateCameraAspect);
+    updateCameraAspect();
+
+    // Iluminación
+    const ambient = new THREE.AmbientLight(0x334155, 1.5);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xe2e8f0, 2.2);
+    keyLight.position.set(3, 6, 4);
+    scene.add(keyLight);
+
+    const rimCyan = new THREE.PointLight(0x38bdf8, 5, 14);
+    rimCyan.position.set(-3.2, 2.6, 1.5);
+    scene.add(rimCyan);
+
+    const rimRed = new THREE.PointLight(0xf43f5e, 5, 14);
+    rimRed.position.set(3.2, 2.6, -2.5);
+    scene.add(rimRed);
+
+    // Arena / Suelo futurista
+    const grid = new THREE.GridHelper(36, 36, 0x38bdf8, 0x1e293b);
+    grid.position.y = 0;
+    scene.add(grid);
+
+    const floorGeo = new THREE.CircleGeometry(18, 48);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x070b19,
+      roughness: 0.25,
+      metalness: 0.7
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.01;
+    scene.add(floor);
+
+    // Anillo central luminoso del duelo
+    const arenaRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.8, 2.9, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
+    );
+    arenaRing.rotation.x = -Math.PI / 2;
+    arenaRing.position.y = 0.01;
+    scene.add(arenaRing);
+
+    // Pilares de fondo decorativos
+    const pillarGeo = new THREE.BoxGeometry(0.6, 9, 0.6);
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.8 });
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 + 0.35;
+      const p = new THREE.Mesh(pillarGeo, pillarMat);
+      p.position.set(Math.cos(angle) * 9.5, 4.5, Math.sin(angle) * 9.5 - 1);
+      scene.add(p);
+    }
+
+    // =========================================================
+    // 3. KATANA DEL JUGADOR (PRIMERA PERSONA)
+    // =========================================================
+    const playerWeaponGroup = new THREE.Group();
+    camera.add(playerWeaponGroup);
+    scene.add(camera);
+
+    const hilt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.028, 0.35, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+    );
+    const guard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.065, 0.02, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 })
+    );
+    guard.position.y = 0.18;
+
+    const playerBladeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.45,
+      metalness: 0.9,
+      roughness: 0.15
+    });
+    const playerBlade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 1.05, 0.06), playerBladeMat);
+    playerBlade.position.y = 0.72;
+
+    const playerSword = new THREE.Group();
+    playerSword.add(hilt, guard, playerBlade);
+    playerWeaponGroup.add(playerSword);
+
+    // Escudo arco visual al hacer parry
+    const shieldArc = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.56, 32, 1, 0, Math.PI * 1.4),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide })
+    );
+    shieldArc.position.set(0, -0.15, -1.05);
+    camera.add(shieldArc);
+
+    // =========================================================
+    // 4. ENEMIGO 3D (RONIN CIBERNÉTICO)
+    // =========================================================
+    const enemyRoot = new THREE.Group();
+    enemyRoot.position.set(0, 0, -0.9);
+    scene.add(enemyRoot);
+
+    const enemyBodyGroup = new THREE.Group();
+    enemyRoot.add(enemyBodyGroup);
+
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 1.4 });
+    const enemySwordMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf43f5e, emissiveIntensity: 1.8 });
+
+    // Piernas
+    const legGeo = new THREE.BoxGeometry(0.26, 0.95, 0.28);
+    const leftLeg = new THREE.Mesh(legGeo, armorMat);
+    leftLeg.position.set(-0.24, 0.48, 0);
+    const rightLeg = new THREE.Mesh(legGeo, armorMat);
+    rightLeg.position.set(0.24, 0.48, 0);
+    enemyBodyGroup.add(leftLeg, rightLeg);
+
+    // Torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.95, 0.46), armorMat);
+    torso.position.set(0, 1.38, 0);
+    enemyBodyGroup.add(torso);
+
+    // Núcleo pecho
+    const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), accentMat);
+    chestCore.position.set(0, 1.42, 0.24);
+    enemyBodyGroup.add(chestCore);
+
+    // Hombreras
+    const pauldronGeo = new THREE.BoxGeometry(0.36, 0.28, 0.48);
+    const leftPauldron = new THREE.Mesh(pauldronGeo, armorMat);
+    leftPauldron.position.set(-0.56, 1.76, 0);
+    leftPauldron.rotation.z = 0.25;
+    const rightPauldron = new THREE.Mesh(pauldronGeo, armorMat);
+    rightPauldron.position.set(0.56, 1.76, 0);
+    rightPauldron.rotation.z = -0.25;
+    enemyBodyGroup.add(leftPauldron, rightPauldron);
+
+    // Cabeza + Visor
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.4), armorMat);
+    head.position.set(0, 2.08, 0);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.08), accentMat);
+    visor.position.set(0, 2.1, 0.19);
+    enemyBodyGroup.add(head, visor);
+
+    // Brazo derecho + Espada enemiga
+    const enemyArmPivot = new THREE.Group();
+    enemyArmPivot.position.set(0.55, 1.68, 0.1);
+    enemyBodyGroup.add(enemyArmPivot);
+
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.65, 0.2), armorMat);
+    forearm.position.set(0, -0.28, 0.1);
+    enemyArmPivot.add(forearm);
+
+    const enemySwordGroup = new THREE.Group();
+    enemySwordGroup.position.set(0, -0.58, 0.2);
+    enemySwordGroup.rotation.x = Math.PI * 0.48;
+    enemyArmPivot.add(enemySwordGroup);
+
+    const enemyBlade = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.85, 0.12), enemySwordMat);
+    enemyBlade.position.y = 0.9;
+    enemySwordGroup.add(enemyBlade);
+
+    // Destello de aviso (Glint) en la punta de la espada enemiga
+    const glintSpriteMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide
+    });
+    const glintMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glintSpriteMat);
+    glintMesh.position.set(0, 1.55, 0);
+    enemySwordGroup.add(glintMesh);
+
+    // =========================================================
+    // 5. PARTÍCULAS, ONDAS DE CHOQUE Y PROYECTILES
+    // =========================================================
+    const sparks = [];
+    const sparkGeo = new THREE.BoxGeometry(0.055, 0.055, 0.24);
+
+    function spawnSparks(pos, colorHex, count = 22, speedMult = 1) {
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
+        const mesh = new THREE.Mesh(sparkGeo, mat);
+        mesh.position.copy(pos);
+
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * 9 * speedMult,
+          (Math.random() * 6 + 1) * speedMult,
+          (Math.random() - 0.5) * 7 * speedMult
+        );
+        mesh.lookAt(pos.clone().add(vel));
+        scene.add(mesh);
+        sparks.push({ mesh, vel, life: 0.35 + Math.random() * 0.25, maxLife: 0.55 });
+      }
+    }
+
+    const shockwaves = [];
+    function spawnShockwave(pos, colorHex, maxScale = 2.6) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 32), mat);
+      ring.position.copy(pos);
+      ring.lookAt(camera.position);
+      scene.add(ring);
+      shockwaves.push({ mesh: ring, life: 0.3, maxLife: 0.3, maxScale });
+    }
+
+    const projectiles = [];
+    function spawnProjectile(speed) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide });
+      const wave = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.07, 8, 24, Math.PI), mat);
+      wave.position.set(0, 1.45, -0.3);
+      wave.rotation.z = -Math.PI / 2;
+      scene.add(wave);
+      projectiles.push({
+        mesh: wave,
+        speed,
+        reflected: false,
+        glinted: false
+      });
+    }
+
+    // =========================================================
+    // 6. ESTADO DEL JUEGO Y BUCLE DE COMBATE
+    // =========================================================
+    const ui = {
+      startScreen: document.getElementById('start-screen'),
+      gameoverScreen: document.getElementById('gameover-screen'),
+      gameoverStats: document.getElementById('gameover-stats'),
+      waveLabel: document.getElementById('wave-label'),
+      scoreLabel: document.getElementById('score-label'),
+      bossName: document.getElementById('boss-name'),
+      bossHpFill: document.getElementById('boss-hp-fill'),
+      bossPostureFill: document.getElementById('boss-posture-fill'),
+      playerHpFill: document.getElementById('player-hp-fill'),
+      playerHpText: document.getElementById('player-hp-text'),
+      callout: document.getElementById('callout'),
+      comboBadge: document.getElementById('combo-badge'),
+      deathblowPrompt: document.getElementById('deathblow-prompt'),
+      screenFlash: document.getElementById('screen-flash'),
+      btnAttack: document.getElementById('btn-attack'),
+      btnParry: document.getElementById('btn-parry'),
+      muteBtn: document.getElementById('mute-btn')
+    };
+
+    const BOSS_THEMES = [
+      { name: 'CENTINELA MK-I', color: 0xf43f5e },
+      { name: 'RONIN CARMESÍ', color: 0xf97316 },
+      { name: 'ESPECTRO VOLT', color: 0xa855f7 },
+      { name: 'SAMURAI ABISAL', color: 0x10b981 }
+    ];
+
+    const state = {
+      running: false,
+      wave: 1,
+      totalParries: 0,
+      streak: 0,
+      bestStreak: 0,
+      hitstop: 0,
+      camShake: 0,
+      calloutTimer: 0,
+
+      player: {
+        hp: 100,
+        maxHp: 100,
+        parryPressedAt: -999,
+        isBlocking: false,
+        attackCooldown: 0,
+        slashAnim: 0
+      },
+
+      enemy: {
+        hp: 100,
+        maxHp: 100,
+        posture: 0,
+        maxPosture: 100,
+        phase: 'IDLE', // IDLE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD
+        timer: 1.0,
+        windupDuration: 0.7,
+        attackType: 'SLASH_R', // SLASH_R, OVERHEAD, PROJECTILE
+        comboRemaining: 0,
+        glinted: false,
+        impactDone: false,
+        hitAnim: 0,
+        postureDecayDelay: 0
+      }
+    };
+
+    function showCallout(text, color) {
+      ui.callout.textContent = text;
+      ui.callout.style.color = color;
+      ui.callout.classList.add('show');
+      state.calloutTimer = 0.75;
+    }
+
+    function flashScreen(color, opacity = 0.35) {
+      ui.screenFlash.style.background = color;
+      ui.screenFlash.style.opacity = opacity;
+      setTimeout(() => {
+        ui.screenFlash.style.opacity = 0;
+      }, 90);
+    }
+
+    function updateHUD() {
+      ui.waveLabel.textContent = `OLEADA ${state.wave}`;
+      ui.scoreLabel.textContent = `PARRIES: ${state.totalParries}`;
+
+      const bossPct = Math.max(0, (state.enemy.hp / state.enemy.maxHp) * 100);
+      ui.bossHpFill.style.width = `${bossPct}%`;
+
+      const posturePct = Math.min(100, (state.enemy.posture / state.enemy.maxPosture) * 100);
+      ui.bossPostureFill.style.width = `${posturePct}%`;
+
+      const pPct = Math.max(0, (state.player.hp / state.player.maxHp) * 100);
+      ui.playerHpFill.style.width = `${pPct}%`;
+      ui.playerHpText.textContent = `${Math.ceil(state.player.hp)} / ${state.player.maxHp}`;
+
+      if (state.streak >= 2) {
+        ui.comboBadge.textContent = `RACHA PERFECTA x${state.streak}`;
+        ui.comboBadge.style.opacity = 1;
+      } else {
+        ui.comboBadge.style.opacity = 0;
+      }
+
+      const staggered = state.enemy.phase === 'STAGGERED';
+      ui.deathblowPrompt.style.display = staggered ? 'block' : 'none';
+      ui.btnAttack.classList.toggle('deathblow-ready', staggered);
+    }
+
+    function setupWave(waveNum) {
+      state.wave = waveNum;
+      const theme = BOSS_THEMES[(waveNum - 1) % BOSS_THEMES.length];
+      ui.bossName.textContent = `${theme.name} (NV.${waveNum})`;
+
+      accentMat.color.setHex(theme.color);
+      accentMat.emissive.setHex(theme.color);
+      enemySwordMat.emissive.setHex(theme.color);
+      rimRed.color.setHex(theme.color);
+
+      const maxHp = 100 + (waveNum - 1) * 35;
+      state.enemy.maxHp = maxHp;
+      state.enemy.hp = maxHp;
+      state.enemy.maxPosture = 100 + (waveNum - 1) * 15;
+      state.enemy.posture = 0;
+      state.enemy.phase = 'IDLE';
+      state.enemy.timer = 1.0;
+      state.enemy.comboRemaining = 0;
+
+      // Cura parcial al pasar de oleada
+      if (waveNum > 1) {
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + 30);
+      }
+
+      // Limpiar proyectiles anteriores
+      while (projectiles.length) {
+        const p = projectiles.pop();
+        scene.remove(p.mesh);
+      }
+
+      updateHUD();
+    }
+
+    function startGame() {
+      sfx.unlock();
+      state.running = true;
+      state.totalParries = 0;
+      state.streak = 0;
+      state.bestStreak = 0;
+      state.player.hp = 100;
+      state.player.isBlocking = false;
+      state.player.parryPressedAt = -999;
+
+      ui.startScreen.classList.add('hidden');
+      ui.gameoverScreen.classList.add('hidden');
+
+      setupWave(1);
+      showCallout('¡EN GUARDIA!', '#38bdf8');
+    }
+
+    function gameOver() {
+      state.running = false;
+      ui.gameoverStats.innerHTML = `
+        Oleada alcanzada: <strong style="color:#38bdf8">${state.wave}</strong><br>
+        Parries perfectos totales: <strong style="color:#fbbf24">${state.totalParries}</strong><br>
+        Mejor racha seguida: <strong style="color:#34d399">${state.bestStreak}</strong>
+      `;
+      ui.gameoverScreen.classList.remove('hidden');
+    }
+
+    // =========================================================
+    // 7. ACCIONES DEL JUGADOR (PARRY Y ATAQUE)
+    // =========================================================
+    function triggerParryDown() {
+      if (!state.running) return;
+      sfx.unlock();
+      if (!state.player.isBlocking) {
+        state.player.parryPressedAt = performance.now() / 1000;
+      }
+      state.player.isBlocking = true;
+      ui.btnParry.classList.add('active');
+    }
+
+    function triggerParryUp() {
+      state.player.isBlocking = false;
+      ui.btnParry.classList.remove('active');
+    }
+
+    function triggerAttack() {
+      if (!state.running) return;
+      sfx.unlock();
+
+      // Si el enemigo tiene la postura rota -> REMATE LETAL
+      if (state.enemy.phase === 'STAGGERED') {
+        executeDeathblow();
+        return;
+      }
+
+      if (state.player.attackCooldown > 0) return;
+      state.player.attackCooldown = 0.34;
+      state.player.slashAnim = 1.0;
+      ui.btnAttack.classList.add('active');
+      setTimeout(() => ui.btnAttack.classList.remove('active'), 110);
+      sfx.playSlash(false);
+
+      // Si atacas mientras descansa o se recupera, le haces daño y subes su postura
+      if (state.enemy.phase === 'IDLE' || state.enemy.phase === 'RECOVER') {
+        const dmg = 14;
+        state.enemy.hp -= dmg;
+        state.enemy.posture += 14;
+        state.enemy.postureDecayDelay = 2.0;
+        state.enemy.hitAnim = 0.25;
+        state.camShake = 0.08;
+
+        spawnSparks(new THREE.Vector3(0, 1.45, -0.5), 0x38bdf8, 12, 0.8);
+
+        // El enemigo bloquea y prepara contraataque rápido si le spameas
+        if (state.enemy.posture >= state.enemy.maxPosture) {
+          triggerEnemyStagger();
+        } else if (state.enemy.hp <= 0) {
+          handleEnemyDefeated();
+        } else if (Math.random() < 0.45 && state.enemy.phase === 'IDLE') {
+          startEnemyAttack(true);
+        }
+        updateHUD();
+      }
+    }
+
+    function executeDeathblow() {
+      sfx.playDeathblow();
+      state.player.slashAnim = 1.3;
+      state.hitstop = 0.11;
+      state.camShake = 0.45;
+      flashScreen('rgba(225, 29, 72, 0.45)', 0.45);
+
+      const hitPos = new THREE.Vector3(0, 1.45, -0.5);
+      spawnSparks(hitPos, 0xfbbf24, 42, 1.6);
+      spawnSparks(hitPos, 0xf43f5e, 30, 1.4);
+      spawnShockwave(hitPos, 0xfbbf24, 4.2);
+
+      state.enemy.hp -= Math.max(58, state.enemy.maxHp * 0.55);
+      state.enemy.posture = 0;
+      state.enemy.hitAnim = 0.6;
+      showCallout('¡REMATE CRÍTICO!', '#fb7185');
+
+      if (state.enemy.hp <= 0) {
+        handleEnemyDefeated();
+      } else {
+        state.enemy.phase = 'RECOVER';
+        state.enemy.timer = 0.9;
+      }
+      updateHUD();
+    }
+
+    function triggerEnemyStagger() {
+      state.enemy.phase = 'STAGGERED';
+      state.enemy.timer = 3.2;
+      state.enemy.comboRemaining = 0;
+      showCallout('¡POSTURA ROTA!', '#fbbf24');
+      spawnShockwave(new THREE.Vector3(0, 1.4, -0.5), 0xfbbf24, 3.4);
+      updateHUD();
+    }
+
+    function handleEnemyDefeated() {
+      state.enemy.hp = 0;
+      state.enemy.phase = 'DEAD';
+      state.enemy.timer = 1.4;
+      spawnSparks(new THREE.Vector3(0, 1.4, -0.7), 0x38bdf8, 55, 1.8);
+      showCallout(`OLEADA ${state.wave} SUPERADA`, '#34d399');
+      updateHUD();
+    }
+
+    // =========================================================
+    // 8. IA Y TIMING DE ATAQUES ENEMIGOS
+    // =========================================================
+    function startEnemyAttack(isComboFollowup = false) {
+      const e = state.enemy;
+      const speedFactor = Math.max(0.62, 1 - (state.wave - 1) * 0.045);
+
+      if (!isComboFollowup) {
+        const roll = Math.random();
+        if (roll < 0.25 && state.wave >= 1) {
+          e.attackType = 'PROJECTILE';
+          e.comboRemaining = 0;
+          e.windupDuration = 0.72 * speedFactor;
+        } else if (roll < 0.52) {
+          e.attackType = 'OVERHEAD';
+          e.comboRemaining = 0;
+          e.windupDuration = 0.88 * speedFactor;
+        } else {
+          e.attackType = 'SLASH_R';
+          // Combos de 2 o 3 golpes seguidos
+          e.comboRemaining = Math.random() < 0.55 ? (state.wave >= 2 ? 2 : 1) : 0;
+          e.windupDuration = 0.64 * speedFactor;
+        }
+      } else {
+        e.attackType = e.comboRemaining % 2 === 1 ? 'SLASH_L' : 'SLASH_R';
+        e.windupDuration = 0.44 * speedFactor;
+      }
+
+      e.phase = 'WINDUP';
+      e.timer = e.windupDuration;
+      e.glinted = false;
+      e.impactDone = false;
+    }
+
+    function resolveEnemyStrike() {
+      const now = performance.now() / 1000;
+      const parryDelta = now - state.player.parryPressedAt;
+      const hitPos = new THREE.Vector3(0, 1.45, 1.75);
+
+      // Ventana generosa y justa para móvil/PC: 210ms
+      if (parryDelta <= 0.21) {
+        // PARRY PERFECTO
+        state.totalParries++;
+        state.streak++;
+        if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+
+        sfx.playParryPerfect(state.streak);
+        state.hitstop = 0.065;
+        state.camShake = 0.22;
+        flashScreen('rgba(56, 189, 248, 0.35)', 0.3);
+
+        spawnSparks(hitPos, 0xfef08a, 28, 1.3);
+        spawnSparks(hitPos, 0x38bdf8, 18, 1.1);
+        spawnShockwave(hitPos, 0x38bdf8, 2.5);
+
+        const postureGain = state.enemy.attackType === 'OVERHEAD' ? 42 : 30;
+        state.enemy.posture += postureGain;
+        state.enemy.postureDecayDelay = 2.6;
+        state.enemy.hitAnim = 0.22;
+
+        showCallout('PARRY PERFECTO!', '#38bdf8');
+
+        if (state.enemy.posture >= state.enemy.maxPosture) {
+          triggerEnemyStagger();
+          return;
+        }
+      } else if (state.player.isBlocking) {
+        // BLOQUEO NORMAL (mantuvo pulsado antes de tiempo)
+        state.streak = 0;
+        sfx.playBlock();
+        state.camShake = 0.14;
+        state.player.hp -= 6;
+        spawnSparks(hitPos, 0x94a3b8, 10, 0.7);
+        showCallout('BLOQUEO (-6)', '#94a3b8');
+      } else {
+        // IMPACTO RECIBIDO
+        state.streak = 0;
+        sfx.playHitPlayer();
+        state.camShake = 0.35;
+        flashScreen('rgba(225, 29, 72, 0.55)', 0.5);
+        const dmg = state.enemy.attackType === 'OVERHEAD' ? 26 : 18;
+        state.player.hp -= dmg;
+        showCallout(`¡GOLPE! -${dmg}`, '#fb7185');
+      }
+
+      if (state.player.hp <= 0) {
+        state.player.hp = 0;
+        updateHUD();
+        gameOver();
+        return;
+      }
+      updateHUD();
+    }
+
+    // =========================================================
+    // 9. CONTROLES DE MÓVIL Y PC
+    // =========================================================
+    ui.btnParry.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerParryDown();
+    });
+    ui.btnParry.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerParryUp();
+    });
+    ui.btnParry.addEventListener('pointercancel', triggerParryUp);
+    ui.btnParry.addEventListener('pointerleave', triggerParryUp);
+
+    ui.btnAttack.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerAttack();
+    });
+
+    // Teclado PC
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'Space' || e.code === 'KeyF' || e.code === 'KeyK' || e.code === 'ShiftLeft') {
+        e.preventDefault();
+        triggerParryDown();
+      } else if (e.code === 'KeyJ' || e.code === 'KeyE' || e.code === 'Enter') {
+        triggerAttack();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' || e.code === 'KeyF' || e.code === 'KeyK' || e.code === 'ShiftLeft') {
+        triggerParryUp();
+      }
+    });
+
+    // Ratón PC sobre el canvas
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousedown', (e) => {
+      if (!state.running) return;
+      if (e.button === 2) {
+        triggerParryDown();
+      } else if (e.button === 0) {
+        triggerAttack();
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) triggerParryUp();
+    });
+
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+    ui.muteBtn.addEventListener('click', () => {
+      sfx.unlock();
+      const muted = sfx.toggleMute();
+      ui.muteBtn.textContent = muted ? '🔇 MUDO' : '🔊 AUDIO';
+    });
+
+    // =========================================================
+    // 10. LOOP PRINCIPAL DE RENDERIZADO Y ANIMACIÓN
+    // =========================================================
+    let lastTime = performance.now() / 1000;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const now = performance.now() / 1000;
+      let dt = Math.min(0.05, now - lastTime);
+      lastTime = now;
+
+      // Hitstop para sensación de impacto brutal
+      if (state.hitstop > 0) {
+        state.hitstop -= dt;
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (state.calloutTimer > 0) {
+        state.calloutTimer -= dt;
+        if (state.calloutTimer <= 0) ui.callout.classList.remove('show');
+      }
+
+      // Actualizar partículas
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.life -= dt;
+        s.vel.y -= 16 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.material.opacity = Math.max(0, s.life / s.maxLife);
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          s.mesh.material.dispose();
+          sparks.splice(i, 1);
+        }
+      }
+
+      // Actualizar ondas de choque
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const w = shockwaves[i];
+        w.life -= dt;
+        const t = 1 - w.life / w.maxLife;
+        const scale = 1 + t * w.maxScale;
+        w.mesh.scale.set(scale, scale, 1);
+        w.mesh.material.opacity = Math.max(0, (1 - t) * 0.9);
+        if (w.life <= 0) {
+          scene.remove(w.mesh);
+          w.mesh.material.dispose();
+          shockwaves.splice(i, 1);
+        }
+      }
+
+      // Proyectiles
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        if (!p.reflected) {
+          p.mesh.position.z += p.speed * dt;
+          if (p.mesh.position.z >= 1.2 && !p.glinted) {
+            p.glinted = true;
+            sfx.playGlint();
+            p.mesh.material.color.setHex(0xfef08a);
+          }
+          if (p.mesh.position.z >= 2.75) {
+            const parryDelta = now - state.player.parryPressedAt;
+            if (parryDelta <= 0.24) {
+              // Reflejar onda de energía!
+              p.reflected = true;
+              p.mesh.material.color.setHex(0x38bdf8);
+              state.totalParries++;
+              state.streak++;
+              if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+              sfx.playParryPerfect(state.streak);
+              state.hitstop = 0.05;
+              state.camShake = 0.18;
+              spawnSparks(new THREE.Vector3(0, 1.45, 2.4), 0x38bdf8, 22, 1.1);
+              showCallout('¡ONDA DEVUELTA!', '#38bdf8');
+              updateHUD();
+            } else {
+              if (state.player.isBlocking) {
+                sfx.playBlock();
+                state.player.hp -= 6;
+                showCallout('BLOQUEO (-6)', '#94a3b8');
+              } else {
+                sfx.playHitPlayer();
+                state.streak = 0;
+                state.player.hp -= 18;
+                flashScreen('rgba(225, 29, 72, 0.5)', 0.45);
+                showCallout('¡IMPACTO! -18', '#fb7185');
+              }
+              scene.remove(p.mesh);
+              p.mesh.material.dispose();
+              projectiles.splice(i, 1);
+
+              if (state.player.hp <= 0) {
+                state.player.hp = 0;
+                updateHUD();
+                gameOver();
+              } else {
+                updateHUD();
+              }
+            }
+          }
+        } else {
+          // Onda reflejada hacia el jefe
+          p.mesh.position.z -= p.speed * 1.45 * dt;
+          if (p.mesh.position.z <= -0.7) {
+            state.enemy.hp -= 18;
+            state.enemy.posture += 35;
+            state.enemy.hitAnim = 0.3;
+            spawnSparks(new THREE.Vector3(0, 1.45, -0.5), 0x38bdf8, 25, 1.2);
+            sfx.playSlash(true);
+            scene.remove(p.mesh);
+            p.mesh.material.dispose();
+            projectiles.splice(i, 1);
+
+            if (state.enemy.posture >= state.enemy.maxPosture) {
+              triggerEnemyStagger();
+            } else if (state.enemy.hp <= 0) {
+              handleEnemyDefeated();
+            }
+            updateHUD();
+          }
+        }
+      }
+
+      // Lógica principal si el juego está activo
+      if (state.running) {
+        if (state.player.attackCooldown > 0) state.player.attackCooldown -= dt;
+        if (state.player.slashAnim > 0) state.player.slashAnim = Math.max(0, state.player.slashAnim - dt * 5.2);
+
+        const e = state.enemy;
+        if (e.hitAnim > 0) e.hitAnim = Math.max(0, e.hitAnim - dt);
+
+        if (e.postureDecayDelay > 0) {
+          e.postureDecayDelay -= dt;
+        } else if (e.phase === 'IDLE' && e.posture > 0) {
+          e.posture = Math.max(0, e.posture - 8 * dt);
+          updateHUD();
+        }
+
+        // Máquina de estados del enemigo
+        e.timer -= dt;
+
+        if (e.phase === 'IDLE') {
+          if (e.timer <= 0) {
+            startEnemyAttack(false);
+          }
+        } else if (e.phase === 'WINDUP') {
+          // Destello de aviso ~180ms antes del golpe
+          if (e.timer <= 0.2 && !e.glinted) {
+            e.glinted = true;
+            glintSpriteMat.opacity = 1;
+            sfx.playGlint();
+          }
+          if (e.timer <= 0) {
+            glintSpriteMat.opacity = 0;
+            e.phase = 'STRIKE';
+            e.timer = 0.16;
+            sfx.playSlash(e.attackType === 'OVERHEAD');
+          }
+        } else if (e.phase === 'STRIKE') {
+          if (!e.impactDone) {
+            e.impactDone = true;
+            if (e.attackType === 'PROJECTILE') {
+              spawnProjectile(9.5 + state.wave * 0.65);
+            } else {
+              resolveEnemyStrike();
+            }
+          }
+          if (e.timer <= 0 && state.enemy.phase === 'STRIKE') {
+            if (e.comboRemaining > 0) {
+              e.comboRemaining--;
+              startEnemyAttack(true);
+            } else {
+              e.phase = 'RECOVER';
+              e.timer = 0.65;
+            }
+          }
+        } else if (e.phase === 'RECOVER') {
+          if (e.timer <= 0) {
+            e.phase = 'IDLE';
+            e.timer = 0.45 + Math.random() * 0.45;
+          }
+        } else if (e.phase === 'STAGGERED') {
+          if (e.timer <= 0) {
+            e.posture = e.maxPosture * 0.45;
+            e.phase = 'IDLE';
+            e.timer = 0.5;
+            updateHUD();
+          }
+        } else if (e.phase === 'DEAD') {
+          if (e.timer <= 0) {
+            setupWave(state.wave + 1);
+            showCallout(`OLEADA ${state.wave}`, '#38bdf8');
+          }
+        }
+      }
+
+      // Animación visual de la Katana del jugador
+      const parryActive = state.player.isBlocking;
+      const parryRecent = (now - state.player.parryPressedAt) < 0.21;
+      const slash = state.player.slashAnim;
+
+      let targetSwordPos = new THREE.Vector3(0.45, -0.45, -0.82);
+      let targetSwordRot = new THREE.Euler(0.25, -0.25, 0.3);
+
+      if (slash > 0) {
+        const s = Math.sin(slash * Math.PI);
+        targetSwordPos.set(0.1 - s * 0.75, -0.25 + s * 0.15, -0.95);
+        targetSwordRot.set(0.4 + s * 0.9, 0.2 - s * 1.4, 0.8 + s * 1.5);
+      } else if (parryActive) {
+        targetSwordPos.set(-0.08, -0.22, -0.78);
+        targetSwordRot.set(0.15, 0.15, 1.32);
+      }
+
+      playerSword.position.lerp(targetSwordPos, 0.35);
+      playerSword.rotation.x += (targetSwordRot.x - playerSword.rotation.x) * 0.35;
+      playerSword.rotation.y += (targetSwordRot.y - playerSword.rotation.y) * 0.35;
+      playerSword.rotation.z += (targetSwordRot.z - playerSword.rotation.z) * 0.35;
+
+      shieldArc.material.opacity = parryActive ? (parryRecent ? 0.85 : 0.35) : 0;
+      shieldArc.rotation.z += dt * 4;
+
+      // Animación visual del Enemigo
+      const e = state.enemy;
+      let targetEnemyZ = -0.9;
+      let targetBodyRotX = 0;
+      let targetBodyY = 0;
+      let targetArmRot = new THREE.Euler(0.2, 0, -0.2);
+
+      if (e.phase === 'IDLE' || e.phase === 'RECOVER') {
+        targetBodyY = Math.sin(now * 3.2) * 0.04;
+        targetArmRot.set(0.2 + Math.sin(now * 3.2) * 0.06, 0, -0.25);
+      } else if (e.phase === 'WINDUP') {
+        const p = 1 - Math.max(0, e.timer / e.windupDuration);
+        targetEnemyZ = -0.9 + p * 0.45;
+        if (e.attackType === 'OVERHEAD') {
+          targetArmRot.set(-2.3, 0, 0);
+        } else if (e.attackType === 'SLASH_L') {
+          targetArmRot.set(-0.6, -1.1, -1.1);
+        } else {
+          targetArmRot.set(-0.7, 1.1, 1.1);
+        }
+        glintMesh.rotation.z += dt * 16;
+        glintMesh.scale.setScalar(0.8 + Math.sin(now * 40) * 0.3);
+      } else if (e.phase === 'STRIKE') {
+        targetEnemyZ = 0.65;
+        if (e.attackType === 'OVERHEAD') {
+          targetArmRot.set(1.1, 0, 0);
+        } else if (e.attackType === 'SLASH_L') {
+          targetArmRot.set(0.7, 0.9, 0.9);
+        } else {
+          targetArmRot.set(0.7, -0.9, -0.9);
+        }
+      } else if (e.phase === 'STAGGERED') {
+        targetBodyRotX = 0.42;
+        targetBodyY = -0.22;
+        targetArmRot.set(0.8, 0.3, 0.6);
+      } else if (e.phase === 'DEAD') {
+        targetBodyY = -1.8;
+        targetBodyRotX = -1.2;
+      }
+
+      if (e.hitAnim > 0) {
+        targetBodyRotX -= 0.18;
+      }
+
+      enemyRoot.position.z += (targetEnemyZ - enemyRoot.position.z) * 0.25;
+      enemyBodyGroup.position.y += (targetBodyY - enemyBodyGroup.position.y) * 0.2;
+      enemyBodyGroup.rotation.x += (targetBodyRotX - enemyBodyGroup.rotation.x) * 0.22;
+      enemyArmPivot.rotation.x += (targetArmRot.x - enemyArmPivot.rotation.x) * 0.28;
+      enemyArmPivot.rotation.y += (targetArmRot.y - enemyArmPivot.rotation.y) * 0.28;
+      enemyArmPivot.rotation.z += (targetArmRot.z - enemyArmPivot.rotation.z) * 0.28;
+
+      // Sacudida de cámara
+      if (state.camShake > 0) {
+        camera.position.set(
+          baseCamPos.x + (Math.random() - 0.5) * state.camShake,
+          baseCamPos.y + (Math.random() - 0.5) * state.camShake,
+          baseCamPos.z
+        );
+        state.camShake = Math.max(0, state.camShake - dt * 1.4);
+      } else {
+        camera.position.lerp(baseCamPos, 0.2);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
